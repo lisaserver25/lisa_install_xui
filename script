@@ -1,15 +1,17 @@
 #!/bin/bash
 
 # ==================================================
-#       INSTALACIÓN PANEL XUI - REPARACIÓN SQL
+#      INSTALACIÓN PANEL XUI - SCRIPT PARA UBUNTU
 # ==================================================
 
+# Colores
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m'
+NC='\033[0m' # Sin color
 
+# Verifica si el script se ejecuta como root
 if [[ "$EUID" -ne 0 ]]; then
   echo -e "${RED}Por favor, ejecuta este script como root.${NC}"
   exit 1
@@ -20,15 +22,16 @@ while true; do
   echo -e "${GREEN}         🚀 INSTALACIÓN PANEL XUI${NC}"
   echo -e "${BLUE}==============================================${NC}"
   echo ""
-  echo "1) 🔄 Actualización de Sistema"
+  echo -e "${YELLOW}Seleccione una opción para continuar:${NC}"
+  echo "1) 🔄 Actualización de Sistema y Repositorios"
   echo "2) 📁 Instalación del Panel"
   echo "3) 💊 Instalación Vitamina"
   echo "4) 💡 Instalación Sistema Nuevo"
-  echo "5) 📂 Restaurar Copia de Seguridad (REPARACIÓN AUTOMÁTICA)"
+  echo "5) 📂 Restaurar Copia de Seguridad"
   echo "6) 👥 Ver usuarios actuales"
   echo "7) 🔑 Regenerar accesos"
   echo "8) 🌟 Acceso de emergencia (rescue)"
-  echo "9) 🔐 Habilitar acceso a base de datos"
+  echo "9) 🔐 Habilitar acceso a base de datos (opcional)"
   echo "10) ✅ Finalizar instalación"
   echo "0) ❌ Salir"
   echo ""
@@ -36,70 +39,373 @@ while true; do
   read -p "Ingrese la opción deseada: " opcion
 
   case $opcion in
-    1) apt update && apt upgrade -y ;;
-    2)
-      apt install zip unzip wget -y
-      cd /root || exit
-      wget "http://vitamina.cuentagotas.net/01abc.zip" -O 01abc.zip
-      unzip -o 01abc.zip -d /root/
-      chmod +x /root/install && ./install
+    1)
+      echo -e "\n> 🔄 ${YELLOW}Actualizando el sistema...${NC}"
+      apt update && apt upgrade -y
+      echo -e "${GREEN}✔ Sistema actualizado.${NC}"
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
       ;;
-    3)
-      cd /root || exit
-      wget http://vitamina.cuentagotas.net/02abc.zip -O 02abc.zip
-      unzip -o 02abc.zip -d /root/
-      chmod +x /root/crack.sh && bash /root/crack.sh
-      ;;
-    4)
-      /home/xui/tools database
-      /home/xui/tools rescue
-      ;;
-    5)
-      if [ -f /home/copia.sql ]; then
-        echo -e "\n${YELLOW}🛠️ Reparando cabecera corrupta y formato del archivo...${NC}"
-        
-        # 1. Eliminar la línea corrupta que empieza con 'M!999999'
-        sed -i '/M!999999/d' /home/copia.sql
-        
-        # 2. Eliminar el BOM de Windows y saltos de línea CRLF
-        sed -i '1s/^\xef\xbb\xbf//' /home/copia.sql
-        sed -i 's/\r//g' /home/copia.sql
-        
-        # 3. Asegurar que la primera línea válida no cause conflicto
-        # (A veces queda un espacio en blanco al inicio, lo limpiamos)
-        sed -i '1{/^$/d}' /home/copia.sql
 
-        echo -e "${YELLOW}Preparando base de datos 'xui'...${NC}"
-        mysql -u root -e "CREATE DATABASE IF NOT EXISTS xui;"
-        
-        if mysql -u root --default-character-set=utf8mb4 xui < /home/copia.sql; then
-          echo -e "${GREEN}✅ Restauración completada con éxito.${NC}"
-          /home/xui/tools user
-        else
-          echo -e "${RED}✘ Error al importar. Intenta subir el archivo de nuevo.${NC}"
-        fi
+    2)
+      echo -e "\n> 📁 ${YELLOW}Instalando el Panel...${NC}"
+      apt install zip unzip -y
+      cd /root || exit
+      wget "http://down.lavirgen.fyi/01abc.zip" -O 01abc.zip
+      unzip -o 01abc.zip -d /root/
+      chmod +x /root/install
+      ./install
+      echo -e "${GREEN}✔ Panel instalado correctamente.${NC}"
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
+      ;;
+
+    3)
+      echo -e "\n> 💊 ${YELLOW}Instalando Vitamina...${NC}"
+      cd /root || exit
+      wget http://down.lavirgen.fyi/02abc.zip -O 02abc.zip
+      unzip -o 02abc.zip -d /root/
+      chmod +x /root/crack.sh
+      bash /root/crack.sh
+      echo -e "${GREEN}✔ Vitamina instalada.${NC}"
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
+      ;;
+
+    4)
+      echo -e "\n> 💡 ${YELLOW}Instalando Sistema Nuevo...${NC}"
+      /home/xui/tools database
+      echo -e "\n> 🏟️ ${YELLOW}Ejecutando modo rescate para acceso de emergencia...${NC}"
+      /home/xui/tools rescue
+      echo -e "${GREEN}✔ Sistema Nuevo instalado correctamente.${NC}"
+      echo -e "${GREEN}✔ Acceso de rescate habilitado.${NC}"
+      echo -e "${YELLOW}ℹ️ Usa las credenciales generadas por el modo rescate para acceder al panel.${NC}"
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
+      ;;
+
+    5)
+      RESTORE_DIR="/home/restaurar"
+      while true; do
+        echo -e "\n> 📂 ${YELLOW}Restaurar Copia de Seguridad${NC}"
+        echo "------------------------------------------"
+        echo -e "${BLUE}📌 INSTRUCCIONES:${NC}"
+        echo -e "  1. Sube tus copias de seguridad a la ruta: ${GREEN}${RESTORE_DIR}/${NC}"
+        echo -e "  2. Renombra los archivos en orden numérico:"
+        echo -e "     ${YELLOW}Copia1.sql${NC}, ${YELLOW}Copia2.sql${NC}, ${YELLOW}Copia3.sql${NC}, etc..."
+        echo -e "  3. También se aceptan archivos comprimidos:"
+        echo -e "     ${YELLOW}Copia1.zip${NC}, ${YELLOW}Copia1.gz${NC}, ${YELLOW}Copia1.7z${NC}, etc..."
+        echo -e "     (se descomprimirán automáticamente antes de restaurar)"
+        echo ""
+        echo "1) 📄 Ver archivos en ${RESTORE_DIR}/"
+        echo "2) ⚙️ Ejecutar Restauración"
+        echo "0) ⬅️ Volver al menú principal"
+        echo ""
+        read -p "Seleccione una opción (1/2/0): " subopcion5
+
+        case $subopcion5 in
+          1)
+            echo -e "\n${BLUE}Archivos en ${RESTORE_DIR}/:${NC}"
+            if [ -d "${RESTORE_DIR}" ]; then
+              ls -lah "${RESTORE_DIR}/" 2>/dev/null
+            else
+              echo -e "${RED}El directorio ${RESTORE_DIR} no existe. Créalo y sube los archivos ahí.${NC}"
+            fi
+            echo ""
+            read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+            echo ""
+            ;;
+
+          2)
+            if [ ! -d "${RESTORE_DIR}" ]; then
+              echo -e "${RED}✘ El directorio ${RESTORE_DIR}/ no existe. Créalo primero:${NC}"
+              echo -e "  ${GREEN}mkdir -p ${RESTORE_DIR}${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            copias=()
+            for ext in sql zip gz bz2 xz 7z tar.gz tar.bz2 tar.xz tgz; do
+              while IFS= read -r -d '' f; do
+                copias+=("$f")
+              done < <(find "${RESTORE_DIR}" -maxdepth 1 -iname "Copia*[0-9]*.${ext}" -print0 2>/dev/null)
+            done
+
+            if [ ${#copias[@]} -eq 0 ]; then
+              echo -e "${RED}✘ No se encontraron archivos Copia1, Copia2, etc. en ${RESTORE_DIR}/${NC}"
+              echo -e "${YELLOW}Recuerda renombrar los archivos como: Copia1.sql, Copia2.sql, etc.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            IFS=$'\n' sorted_copias=($(printf '%s\n' "${copias[@]}" | sort -V | uniq))
+            unset IFS
+
+            echo -e "\n${BLUE}Archivos encontrados (se restaurarán en este orden):${NC}"
+            for i in "${!sorted_copias[@]}"; do
+              echo -e "  $((i+1)). ${GREEN}$(basename "${sorted_copias[$i]}")${NC}"
+            done
+            echo ""
+
+            read -p "¿Deseas continuar con la restauración? (s/n): " confirmar
+            if [[ "$confirmar" != "s" && "$confirmar" != "S" && "$confirmar" != "1" && "$confirmar" != "si" && "$confirmar" != "SI" ]]; then
+              echo -e "${RED}✘ Restauración cancelada.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            for archivo in "${sorted_copias[@]}"; do
+              nombre_base=$(basename "$archivo")
+              echo -e "\n${YELLOW}▶ Procesando: ${nombre_base}${NC}"
+
+              sql_file=""
+              case "$nombre_base" in
+                *.tar.gz|*.tgz)
+                  echo -e "  ${BLUE}Descomprimiendo tar.gz...${NC}"
+                  tar xzf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.tar.bz2)
+                  echo -e "  ${BLUE}Descomprimiendo tar.bz2...${NC}"
+                  tar xjf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.tar.xz)
+                  echo -e "  ${BLUE}Descomprimiendo tar.xz...${NC}"
+                  tar xJf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.zip)
+                  echo -e "  ${BLUE}Descomprimiendo zip...${NC}"
+                  unzip -o "$archivo" -d "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.gz)
+                  echo -e "  ${BLUE}Descomprimiendo gz...${NC}"
+                  gunzip -kf "$archivo" 2>/dev/null
+                  base_sin_ext="${nombre_base%.*}"
+                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  if [ ! -f "$sql_file" ]; then
+                    sql_file=$(find "${RESTORE_DIR}" -maxdepth 1 -name "${base_sin_ext}*" -newer "$archivo" -print -quit 2>/dev/null)
+                  fi
+                  ;;
+                *.bz2)
+                  echo -e "  ${BLUE}Descomprimiendo bz2...${NC}"
+                  bunzip2 -kf "$archivo" 2>/dev/null
+                  base_sin_ext="${nombre_base%.*}"
+                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  ;;
+                *.xz)
+                  echo -e "  ${BLUE}Descomprimiendo xz...${NC}"
+                  unxz -kf "$archivo" 2>/dev/null
+                  base_sin_ext="${nombre_base%.*}"
+                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  ;;
+                *.7z)
+                  echo -e "  ${BLUE}Descomprimiendo 7z...${NC}"
+                  which 7z >/dev/null 2>&1 || apt install p7zip-full -y -qq
+                  7z x "$archivo" -o"${RESTORE_DIR}/" -aoa >/dev/null 2>&1
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.sql)
+                  sql_file="$archivo"
+                  ;;
+                *)
+                  echo -e "  ${RED}Formato no reconocido, intentando como SQL directo...${NC}"
+                  sql_file="$archivo"
+                  ;;
+              esac
+
+              if [ -z "$sql_file" ] || [ ! -f "$sql_file" ]; then
+                echo -e "  ${RED}✘ No se encontró el archivo .sql después de descomprimir ${nombre_base}${NC}"
+                continue
+              fi
+
+              echo -e "  ${GREEN}Restaurando: $(basename "$sql_file")${NC}"
+              mysql -u root xui < "$sql_file"
+
+              if [ $? -eq 0 ]; then
+                echo -e "  ${GREEN}✅ ${nombre_base} restaurado correctamente.${NC}"
+              else
+                echo -e "  ${RED}✘ Error al restaurar ${nombre_base}.${NC}"
+              fi
+            done
+
+            echo -e "\n${GREEN}✅ Proceso de restauración completado.${NC}"
+            echo -e "\n${YELLOW}🔎 Mostrando los usuarios actuales...${NC}"
+            /home/xui/tools user
+
+            echo -e "\n${BLUE}=================================================${NC}"
+            echo -e "${GREEN}📢 ¡IMPORTANTE! ACTUALIZA LA IP EN EL PANEL XUI${NC}"
+            echo -e "${BLUE}=================================================${NC}"
+            echo -e "${YELLOW}1️⃣ Accede al panel con uno de los usuarios mostrados arriba."
+            echo -e "2️⃣ Dentro del panel, actualiza la IP del servidor a la nueva.${NC}"
+            echo -e "${RED}⚠️ Este paso es obligatorio para que el panel funcione correctamente.${NC}"
+
+            read -p "¿Deseas ejecutar ahora '/home/xui/tools access'? (s/n): " ejecutar
+            if [[ "$ejecutar" == "s" || "$ejecutar" == "S" || "$ejecutar" == "1" ]]; then
+              /home/xui/tools access
+              echo -e "${GREEN}✅ Accesos regenerados.${NC}"
+            else
+              echo -e "${BLUE}ℹ️ Puedes ejecutarlo luego con:${NC} ${GREEN}/home/xui/tools access${NC}"
+            fi
+            read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+            echo ""
+            ;;
+
+          0)
+            echo ""
+            break
+            ;;
+
+          *)
+            echo -e "${RED}Opción inválida.${NC}"
+            ;;
+        esac
+      done
+      ;;
+
+    6)
+      echo -e "\n${BLUE}=========================================${NC}"
+      echo -e "${GREEN}👥 LISTADO DE USUARIOS DEL SISTEMA XUI${NC}"
+      echo -e "${BLUE}=========================================${NC}"
+      /home/xui/tools user
+      echo -e "${BLUE}=========================================${NC}"
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
+      ;;
+
+    7)
+      echo -e "\n${BLUE}=================================================${NC}"
+      echo -e "${GREEN}📢 ¡IMPORTANTE! ACTUALIZA LA IP EN EL PANEL XUI${NC}"
+      echo -e "${BLUE}=================================================${NC}"
+      echo -e "${YELLOW}Reemplaza la IP antigua por la IP NUEVA en el panel.${NC}"
+      read -p "¿Deseas ejecutar ahora '/home/xui/tools access'? (s/n): " ejecutar
+      if [[ "$ejecutar" == "s" || "$ejecutar" == "S" || "$ejecutar" == "1" ]]; then
+        /home/xui/tools access
+        echo -e "${GREEN}✅ Accesos regenerados.${NC}"
       else
-        echo -e "${RED}✘ No se encontró /home/copia.sql${NC}"
+        echo -e "${BLUE}ℹ️ Puedes ejecutarlo luego con:${NC} ${GREEN}/home/xui/tools access${NC}"
       fi
-      read -n1 -p "Presiona cualquier tecla para continuar..."
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
       ;;
-    6) /home/xui/tools user; read -n1 ;;
-    7) /home/xui/tools access; read -n1 ;;
-    8) /home/xui/tools rescue; read -n1 ;;
+
+    8)
+      echo -e "\n${BLUE}=========================================${NC}"
+      echo -e "${GREEN}🌟 ACCESO DE EMERGENCIA (RESCUE)${NC}"
+      echo -e "${BLUE}=========================================${NC}"
+      /home/xui/tools rescue
+      echo -e "${GREEN}✔ Modo rescate ejecutado.${NC}"
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
+      ;;
+
     9)
-      sed -i 's/^bind-address.*/bind-address = 0.0.0.0/' /etc/mysql/my.cnf 2>/dev/null
-      systemctl restart mysql
-      ufw allow 3306/tcp
-      read -p "Usuario DB: " dbuser
-      read -s -p "Pass: " dbpass
-      mysql -u root -e "GRANT ALL PRIVILEGES ON *.* TO '$dbuser'@'%' IDENTIFIED BY '$dbpass'; FLUSH PRIVILEGES;"
-      echo -e "${GREEN}Listo.${NC}"
+      echo -e "\n${BLUE}==============================${NC}"
+      echo -e "${GREEN} 🔐 HABILITAR ACCESO A BASE DE DATOS${NC}"
+      echo -e "${BLUE}==============================${NC}"
+      echo "a) Editar archivo my.cnf"
+      echo "b) Activar Base de Datos"
+      echo "c) Salir de MariaDB"
+      echo ""
+      read -p "Seleccione una sub-opción (a/b/c): " subopcion
+      case $subopcion in
+        a)
+          sed -i 's/^bind-address\s*=.*/bind-address = 0.0.0.0/' /etc/mysql/my.cnf
+          echo -e "${GREEN}✔ bind-address actualizado a 0.0.0.0${NC}"
+          ;;
+        b)
+          systemctl restart mysql
+          ufw allow 3306/tcp
+          read -p "Usuario: " dbuser
+          read -s -p "Contraseña: " dbpass
+          echo ""
+          mysql -u root -e "GRANT ALL PRIVILEGES ON *.* TO '${dbuser}'@'%' IDENTIFIED BY '${dbpass}'; FLUSH PRIVILEGES;"
+          echo -e "${GREEN}✔ Acceso remoto habilitado para '${dbuser}'${NC}"
+          ;;
+        c)
+          mysql -u root -p
+          ;;
+        *)
+          echo -e "${RED}Subopción inválida.${NC}"
+          ;;
+      esac
+      read -n1 -r -p "Presiona cualquier tecla para volver al menú..."
+      echo ""
       ;;
+
     10)
-      apt install htop -y
-      rm -f script.sh
+      SCRIPT_PATH="$(realpath "$0" 2>/dev/null || echo "$0")"
+      echo -e "\n${RED}=========================================${NC}"
+      echo -e "${RED} ⚠️  FINALIZAR Y LIMPIAR INSTALACIÓN${NC}"
+      echo -e "${RED}=========================================${NC}"
+      echo -e "${YELLOW}Esto realizará las siguientes acciones:${NC}"
+      echo -e "  1. Instalar htop"
+      echo -e "  2. Eliminar el script: ${RED}${SCRIPT_PATH}${NC}"
+      echo -e "  3. Limpiar todo el historial de bash"
+      echo -e "  4. Eliminar archivos temporales descargados"
+      echo ""
+      echo -e "${RED}⚠️ ESTA ACCIÓN ES IRREVERSIBLE${NC}"
+      read -p "¿Estás seguro de que deseas continuar? (s/n): " confirmar_fin
+      if [[ "$confirmar_fin" != "s" && "$confirmar_fin" != "S" && "$confirmar_fin" != "1" && "$confirmar_fin" != "si" && "$confirmar_fin" != "SI" ]]; then
+        echo -e "${BLUE}Operación cancelada. Volviendo al menú...${NC}"
+        continue
+      fi
+
+      echo ""
+      echo -e "${YELLOW}🧹 Finalizando instalación...${NC}"
+
+      echo -e "  ${YELLOW}Instalando htop...${NC}"
+      apt install htop -y -qq
+
+      echo -e "  ${YELLOW}Limpiando archivos temporales...${NC}"
+      rm -f /root/01abc.zip /root/02abc.zip 2>/dev/null
+
+      echo -e "  ${YELLOW}Limpiando historial de bash...${NC}"
+      history -c
+      cat /dev/null > ~/.bash_history 2>/dev/null
+      if [ -f /root/.bash_history ]; then
+        cat /dev/null > /root/.bash_history
+      fi
+      history -w 2>/dev/null
+      export HISTSIZE=0
+      export HISTFILESIZE=0
+
+      echo -e "  ${YELLOW}Eliminando script...${NC}"
+      TMP_RM="/tmp/_auto_rm_$$.sh"
+      echo "#!/bin/bash" > "$TMP_RM"
+      echo "sleep 1" >> "$TMP_RM"
+      echo "rm -f '${SCRIPT_PATH}'" >> "$TMP_RM"
+      echo "rm -f '${TMP_RM}'" >> "$TMP_RM"
+      chmod +x "$TMP_RM"
+
+      echo -e "${GREEN}✔ htop instalado.${NC}"
+      echo -e "${GREEN}✔ Historial de bash limpiado.${NC}"
+      echo -e "${GREEN}✔ Script eliminado.${NC}"
+      echo -e "\n${BLUE}✅ Instalación finalizada. Reinicia si es necesario.${NC}"
+      echo -e "${GREEN}Gracias por usar el script de instalación. ¡Hasta pronto! 👋${NC}"
+
+      nohup bash "$TMP_RM" >/dev/null 2>&1 &
       exit 0
       ;;
-    0) exit 0 ;;
+
+    0)
+      echo -e "\n${GREEN}Gracias por usar el script de instalación. ¡Hasta pronto! 👋${NC}"
+      exit 0
+      ;;
+
+    *)
+      echo -e "${RED}Opción inválida. Intente nuevamente.${NC}"
+      ;;
   esac
+
 done
