@@ -98,10 +98,11 @@ while true; do
         echo -e "     (se descomprimirán automáticamente antes de restaurar)"
         echo ""
         echo "1) 📄 Ver archivos en ${RESTORE_DIR}/"
-        echo "2) ⚙️ Ejecutar Restauración"
+        echo "2) ⚙️ Restaurar archivos individualmente (en orden)"
+        echo "3) 🔗 Unir todos los archivos en uno solo y restaurar"
         echo "0) ⬅️ Volver al menú principal"
         echo ""
-        read -p "Seleccione una opción (1/2/0): " subopcion5
+        read -p "Seleccione una opción (1/2/3/0): " subopcion5
 
         case $subopcion5 in
           1)
@@ -149,7 +150,7 @@ while true; do
             done
             echo ""
 
-            read -p "¿Deseas continuar con la restauración? (s/n): " confirmar
+            read -p "¿Deseas continuar con la restauración individual? (s/n): " confirmar
             if [[ "$confirmar" != "s" && "$confirmar" != "S" && "$confirmar" != "1" && "$confirmar" != "si" && "$confirmar" != "SI" ]]; then
               echo -e "${RED}✘ Restauración cancelada.${NC}"
               read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
@@ -240,6 +241,182 @@ while true; do
             done
 
             echo -e "\n${GREEN}✅ Proceso de restauración completado.${NC}"
+            echo -e "\n${YELLOW}🔎 Mostrando los usuarios actuales...${NC}"
+            /home/xui/tools user
+
+            echo -e "\n${BLUE}=================================================${NC}"
+            echo -e "${GREEN}📢 ¡IMPORTANTE! ACTUALIZA LA IP EN EL PANEL XUI${NC}"
+            echo -e "${BLUE}=================================================${NC}"
+            echo -e "${YELLOW}1️⃣ Accede al panel con uno de los usuarios mostrados arriba."
+            echo -e "2️⃣ Dentro del panel, actualiza la IP del servidor a la nueva.${NC}"
+            echo -e "${RED}⚠️ Este paso es obligatorio para que el panel funcione correctamente.${NC}"
+
+            read -p "¿Deseas ejecutar ahora '/home/xui/tools access'? (s/n): " ejecutar
+            if [[ "$ejecutar" == "s" || "$ejecutar" == "S" || "$ejecutar" == "1" ]]; then
+              /home/xui/tools access
+              echo -e "${GREEN}✅ Accesos regenerados.${NC}"
+            else
+              echo -e "${BLUE}ℹ️ Puedes ejecutarlo luego con:${NC} ${GREEN}/home/xui/tools access${NC}"
+            fi
+            read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+            echo ""
+            ;;
+
+          3)
+            if [ ! -d "${RESTORE_DIR}" ]; then
+              echo -e "${RED}✘ El directorio ${RESTORE_DIR}/ no existe. Créalo primero:${NC}"
+              echo -e "  ${GREEN}mkdir -p ${RESTORE_DIR}${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            copias=()
+            for ext in sql zip gz bz2 xz 7z tar.gz tar.bz2 tar.xz tgz; do
+              while IFS= read -r -d '' f; do
+                copias+=("$f")
+              done < <(find "${RESTORE_DIR}" -maxdepth 1 -iname "Copia*[0-9]*.${ext}" -print0 2>/dev/null)
+            done
+
+            if [ ${#copias[@]} -eq 0 ]; then
+              echo -e "${RED}✘ No se encontraron archivos Copia1, Copia2, etc. en ${RESTORE_DIR}/${NC}"
+              echo -e "${YELLOW}Recuerda renombrar los archivos como: Copia1.sql, Copia2.sql, etc.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            IFS=$'\n' sorted_copias=($(printf '%s\n' "${copias[@]}" | sort -V | uniq))
+            unset IFS
+
+            echo -e "\n${BLUE}Archivos encontrados (se unirán en este orden):${NC}"
+            for i in "${!sorted_copias[@]}"; do
+              echo -e "  $((i+1)). ${GREEN}$(basename "${sorted_copias[$i]}")${NC}"
+            done
+            echo ""
+
+            if [ ${#sorted_copias[@]} -eq 1 ]; then
+              echo -e "${YELLOW}⚠️ Solo hay 1 archivo. No es necesario unir. Usa la opción 2 para restaurarlo directamente.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            read -p "¿Deseas unir todos los archivos en uno solo y restaurar? (s/n): " confirmar
+            if [[ "$confirmar" != "s" && "$confirmar" != "S" && "$confirmar" != "1" && "$confirmar" != "si" && "$confirmar" != "SI" ]]; then
+              echo -e "${RED}✘ Operación cancelada.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            echo -e "\n${YELLOW}🔗 Descomprimiendo archivos si es necesario...${NC}"
+            sql_files=()
+
+            for archivo in "${sorted_copias[@]}"; do
+              nombre_base=$(basename "$archivo")
+              echo -e "  ${YELLOW}▶ Procesando: ${nombre_base}${NC}"
+
+              sql_file=""
+              case "$nombre_base" in
+                *.tar.gz|*.tgz)
+                  echo -e "    ${BLUE}Descomprimiendo tar.gz...${NC}"
+                  tar xzf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.tar.bz2)
+                  echo -e "    ${BLUE}Descomprimiendo tar.bz2...${NC}"
+                  tar xjf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.tar.xz)
+                  echo -e "    ${BLUE}Descomprimiendo tar.xz...${NC}"
+                  tar xJf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.zip)
+                  echo -e "    ${BLUE}Descomprimiendo zip...${NC}"
+                  unzip -o "$archivo" -d "${RESTORE_DIR}/" 2>/dev/null
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.gz)
+                  echo -e "    ${BLUE}Descomprimiendo gz...${NC}"
+                  gunzip -kf "$archivo" 2>/dev/null
+                  base_sin_ext="${nombre_base%.*}"
+                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  if [ ! -f "$sql_file" ]; then
+                    sql_file=$(find "${RESTORE_DIR}" -maxdepth 1 -name "${base_sin_ext}*" -newer "$archivo" -print -quit 2>/dev/null)
+                  fi
+                  ;;
+                *.bz2)
+                  echo -e "    ${BLUE}Descomprimiendo bz2...${NC}"
+                  bunzip2 -kf "$archivo" 2>/dev/null
+                  base_sin_ext="${nombre_base%.*}"
+                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  ;;
+                *.xz)
+                  echo -e "    ${BLUE}Descomprimiendo xz...${NC}"
+                  unxz -kf "$archivo" 2>/dev/null
+                  base_sin_ext="${nombre_base%.*}"
+                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  ;;
+                *.7z)
+                  echo -e "    ${BLUE}Descomprimiendo 7z...${NC}"
+                  which 7z >/dev/null 2>&1 || apt install p7zip-full -y -qq
+                  7z x "$archivo" -o"${RESTORE_DIR}/" -aoa >/dev/null 2>&1
+                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
+                  sql_file="$extracted"
+                  ;;
+                *.sql)
+                  sql_file="$archivo"
+                  ;;
+                *)
+                  sql_file="$archivo"
+                  ;;
+              esac
+
+              if [ -z "$sql_file" ] || [ ! -f "$sql_file" ]; then
+                echo -e "    ${RED}✘ No se encontró .sql después de descomprimir ${nombre_base}${NC}"
+                continue
+              fi
+
+              echo -e "    ${GREEN}✔ $(basename "$sql_file") listo${NC}"
+              sql_files+=("$sql_file")
+            done
+
+            if [ ${#sql_files[@]} -eq 0 ]; then
+              echo -e "\n${RED}✘ No se pudo obtener ningún archivo SQL. Cancelando.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            MERGED_FILE="${RESTORE_DIR}/copia_unificada.sql"
+            echo -e "\n${YELLOW}🔗 Uniendo ${#sql_files[@]} archivos en: copia_unificada.sql${NC}"
+
+            echo "" > "$MERGED_FILE"
+            for sf in "${sql_files[@]}"; do
+              echo -e "  ${GREEN}+ $(basename "$sf")${NC}"
+              cat "$sf" >> "$MERGED_FILE"
+              echo "" >> "$MERGED_FILE"
+            done
+
+            SIZE=$(du -h "$MERGED_FILE" | cut -f1)
+            echo -e "\n${GREEN}✔ Archivo unificado creado: copia_unificada.sql (${SIZE})${NC}"
+
+            echo -e "\n${YELLOW}Restaurando copia_unificada.sql en la base de datos xui...${NC}"
+            mysql -u root xui < "$MERGED_FILE"
+
+            if [ $? -eq 0 ]; then
+              echo -e "${GREEN}✅ Restauración completada exitosamente.${NC}"
+            else
+              echo -e "${RED}✘ Error al restaurar copia_unificada.sql${NC}"
+            fi
+
             echo -e "\n${YELLOW}🔎 Mostrando los usuarios actuales...${NC}"
             /home/xui/tools user
 
