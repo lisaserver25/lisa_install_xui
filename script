@@ -86,31 +86,47 @@ while true; do
 
     5)
       RESTORE_DIR="/home/restaurar"
+      TEMP_DIR="/home/restaurar/temp"
+      BACKUP_FILE="/home/backup.sql"
       while true; do
         echo -e "\n> 📂 ${YELLOW}Restaurar Copia de Seguridad${NC}"
         echo "------------------------------------------"
         echo -e "${BLUE}📌 INSTRUCCIONES:${NC}"
-        echo -e "  1. Sube tus copias de seguridad a la ruta: ${GREEN}${RESTORE_DIR}/${NC}"
+        echo -e "  1. Sube tus copias de seguridad a: ${GREEN}${RESTORE_DIR}/${NC}"
         echo -e "  2. Renombra los archivos en orden numérico:"
         echo -e "     ${YELLOW}Copia1.sql${NC}, ${YELLOW}Copia2.sql${NC}, ${YELLOW}Copia3.sql${NC}, etc..."
         echo -e "  3. También se aceptan archivos comprimidos:"
         echo -e "     ${YELLOW}Copia1.zip${NC}, ${YELLOW}Copia1.gz${NC}, ${YELLOW}Copia1.7z${NC}, etc..."
-        echo -e "     (se descomprimirán automáticamente antes de restaurar)"
+        echo ""
+        echo -e "${BLUE}📋 FASES DEL PROCESO:${NC}"
+        echo -e "  Fase 1 → Descomprimir todo en ${TEMP_DIR}/"
+        echo -e "  Fase 2 → Unir todos los SQL en ${BACKUP_FILE}"
+        echo -e "  Fase 3 → Restaurar ${BACKUP_FILE} en la base de datos xui"
         echo ""
         echo "1) 📄 Ver archivos en ${RESTORE_DIR}/"
-        echo "2) ⚙️ Restaurar archivos individualmente (en orden)"
-        echo "3) 🔗 Unir todos los archivos en uno solo y restaurar"
+        echo "2) 📦 Fase 1: Descomprimir archivos en temp/"
+        echo "3) 🔗 Fase 2: Unir todos los SQL en /home/backup.sql"
+        echo "4) ⚙️ Fase 3: Restaurar base de datos"
+        echo "5) 🚀 Ejecutar las 3 fases automáticamente"
         echo "0) ⬅️ Volver al menú principal"
         echo ""
-        read -p "Seleccione una opción (1/2/3/0): " subopcion5
+        read -p "Seleccione una opción (1-5/0): " subopcion5
 
         case $subopcion5 in
           1)
             echo -e "\n${BLUE}Archivos en ${RESTORE_DIR}/:${NC}"
             if [ -d "${RESTORE_DIR}" ]; then
               ls -lah "${RESTORE_DIR}/" 2>/dev/null
+              echo ""
+              echo -e "${BLUE}Archivos en ${TEMP_DIR}/:${NC}"
+              if [ -d "${TEMP_DIR}" ]; then
+                ls -lah "${TEMP_DIR}/" 2>/dev/null
+              else
+                echo -e "${YELLOW}Carpeta temporal aún no creada (ejecuta Fase 1).${NC}"
+              fi
             else
               echo -e "${RED}El directorio ${RESTORE_DIR} no existe. Créalo y sube los archivos ahí.${NC}"
+              echo -e "  ${GREEN}mkdir -p ${RESTORE_DIR}${NC}"
             fi
             echo ""
             read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
@@ -118,6 +134,10 @@ while true; do
             ;;
 
           2)
+            echo -e "\n${BLUE}═══════════════════════════════════════════════${NC}"
+            echo -e "${GREEN}  📦 FASE 1: DESCOMPRIMIR ARCHIVOS${NC}"
+            echo -e "${BLUE}═══════════════════════════════════════════════${NC}"
+
             if [ ! -d "${RESTORE_DIR}" ]; then
               echo -e "${RED}✘ El directorio ${RESTORE_DIR}/ no existe. Créalo primero:${NC}"
               echo -e "  ${GREEN}mkdir -p ${RESTORE_DIR}${NC}"
@@ -126,121 +146,182 @@ while true; do
               continue
             fi
 
-            copias=()
-            for ext in sql zip gz bz2 xz 7z tar.gz tar.bz2 tar.xz tgz; do
-              while IFS= read -r -d '' f; do
-                copias+=("$f")
-              done < <(find "${RESTORE_DIR}" -maxdepth 1 -iname "Copia*[0-9]*.${ext}" -print0 2>/dev/null)
-            done
+            archivos=()
+            while IFS= read -r -d '' f; do
+              archivos+=("$f")
+            done < <(find "${RESTORE_DIR}" -maxdepth 1 -type f ! -path "${TEMP_DIR}/*" -print0 2>/dev/null | sort -z)
 
-            if [ ${#copias[@]} -eq 0 ]; then
-              echo -e "${RED}✘ No se encontraron archivos Copia1, Copia2, etc. en ${RESTORE_DIR}/${NC}"
-              echo -e "${YELLOW}Recuerda renombrar los archivos como: Copia1.sql, Copia2.sql, etc.${NC}"
+            if [ ${#archivos[@]} -eq 0 ]; then
+              echo -e "${RED}✘ No se encontraron archivos en ${RESTORE_DIR}/${NC}"
               read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
               echo ""
               continue
             fi
 
-            IFS=$'\n' sorted_copias=($(printf '%s\n' "${copias[@]}" | sort -V | uniq))
-            unset IFS
-
-            echo -e "\n${BLUE}Archivos encontrados (se restaurarán en este orden):${NC}"
-            for i in "${!sorted_copias[@]}"; do
-              echo -e "  $((i+1)). ${GREEN}$(basename "${sorted_copias[$i]}")${NC}"
+            echo -e "${YELLOW}Archivos encontrados en ${RESTORE_DIR}/:${NC}"
+            for i in "${!archivos[@]}"; do
+              echo -e "  $((i+1)). $(basename "${archivos[$i]}")"
             done
             echo ""
 
-            read -p "¿Deseas continuar con la restauración individual? (s/n): " confirmar
+            read -p "¿Deseas descomprimir/copiar estos archivos a ${TEMP_DIR}/? (s/n): " confirmar
             if [[ "$confirmar" != "s" && "$confirmar" != "S" && "$confirmar" != "1" && "$confirmar" != "si" && "$confirmar" != "SI" ]]; then
-              echo -e "${RED}✘ Restauración cancelada.${NC}"
+              echo -e "${RED}✘ Operación cancelada.${NC}"
               read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
               echo ""
               continue
             fi
 
-            for archivo in "${sorted_copias[@]}"; do
-              nombre_base=$(basename "$archivo")
-              echo -e "\n${YELLOW}▶ Procesando: ${nombre_base}${NC}"
+            rm -rf "${TEMP_DIR}"
+            mkdir -p "${TEMP_DIR}"
 
-              sql_file=""
+            for archivo in "${archivos[@]}"; do
+              nombre_base=$(basename "$archivo")
+              echo -e "\n  ${YELLOW}▶ Procesando: ${nombre_base}${NC}"
+
               case "$nombre_base" in
                 *.tar.gz|*.tgz)
-                  echo -e "  ${BLUE}Descomprimiendo tar.gz...${NC}"
-                  tar xzf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  echo -e "    ${BLUE}Descomprimiendo tar.gz...${NC}"
+                  tar xzf "$archivo" -C "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.tar.bz2)
-                  echo -e "  ${BLUE}Descomprimiendo tar.bz2...${NC}"
-                  tar xjf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  echo -e "    ${BLUE}Descomprimiendo tar.bz2...${NC}"
+                  tar xjf "$archivo" -C "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.tar.xz)
-                  echo -e "  ${BLUE}Descomprimiendo tar.xz...${NC}"
-                  tar xJf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  echo -e "    ${BLUE}Descomprimiendo tar.xz...${NC}"
+                  tar xJf "$archivo" -C "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.zip)
-                  echo -e "  ${BLUE}Descomprimiendo zip...${NC}"
-                  unzip -o "$archivo" -d "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  echo -e "    ${BLUE}Descomprimiendo zip...${NC}"
+                  unzip -o "$archivo" -d "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.gz)
-                  echo -e "  ${BLUE}Descomprimiendo gz...${NC}"
-                  gunzip -kf "$archivo" 2>/dev/null
-                  base_sin_ext="${nombre_base%.*}"
-                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
-                  if [ ! -f "$sql_file" ]; then
-                    sql_file=$(find "${RESTORE_DIR}" -maxdepth 1 -name "${base_sin_ext}*" -newer "$archivo" -print -quit 2>/dev/null)
-                  fi
+                  echo -e "    ${BLUE}Descomprimiendo gz...${NC}"
+                  cp "$archivo" "${TEMP_DIR}/" 2>/dev/null
+                  gunzip -f "${TEMP_DIR}/${nombre_base}" 2>/dev/null
                   ;;
                 *.bz2)
-                  echo -e "  ${BLUE}Descomprimiendo bz2...${NC}"
-                  bunzip2 -kf "$archivo" 2>/dev/null
-                  base_sin_ext="${nombre_base%.*}"
-                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  echo -e "    ${BLUE}Descomprimiendo bz2...${NC}"
+                  cp "$archivo" "${TEMP_DIR}/" 2>/dev/null
+                  bunzip2 -f "${TEMP_DIR}/${nombre_base}" 2>/dev/null
                   ;;
                 *.xz)
-                  echo -e "  ${BLUE}Descomprimiendo xz...${NC}"
-                  unxz -kf "$archivo" 2>/dev/null
-                  base_sin_ext="${nombre_base%.*}"
-                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  echo -e "    ${BLUE}Descomprimiendo xz...${NC}"
+                  cp "$archivo" "${TEMP_DIR}/" 2>/dev/null
+                  unxz -f "${TEMP_DIR}/${nombre_base}" 2>/dev/null
                   ;;
                 *.7z)
-                  echo -e "  ${BLUE}Descomprimiendo 7z...${NC}"
+                  echo -e "    ${BLUE}Descomprimiendo 7z...${NC}"
                   which 7z >/dev/null 2>&1 || apt install p7zip-full -y -qq
-                  7z x "$archivo" -o"${RESTORE_DIR}/" -aoa >/dev/null 2>&1
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  7z x "$archivo" -o"${TEMP_DIR}/" -aoa >/dev/null 2>&1
                   ;;
                 *.sql)
-                  sql_file="$archivo"
+                  echo -e "    ${BLUE}Copiando archivo SQL...${NC}"
+                  cp "$archivo" "${TEMP_DIR}/"
                   ;;
                 *)
-                  echo -e "  ${RED}Formato no reconocido, intentando como SQL directo...${NC}"
-                  sql_file="$archivo"
+                  echo -e "    ${YELLOW}Formato desconocido, copiando tal cual...${NC}"
+                  cp "$archivo" "${TEMP_DIR}/"
                   ;;
               esac
-
-              if [ -z "$sql_file" ] || [ ! -f "$sql_file" ]; then
-                echo -e "  ${RED}✘ No se encontró el archivo .sql después de descomprimir ${nombre_base}${NC}"
-                continue
-              fi
-
-              echo -e "  ${GREEN}Restaurando: $(basename "$sql_file")${NC}"
-              mysql -u root xui < "$sql_file"
-
-              if [ $? -eq 0 ]; then
-                echo -e "  ${GREEN}✅ ${nombre_base} restaurado correctamente.${NC}"
-              else
-                echo -e "  ${RED}✘ Error al restaurar ${nombre_base}.${NC}"
-              fi
             done
 
-            echo -e "\n${GREEN}✅ Proceso de restauración completado.${NC}"
+            echo -e "\n${GREEN}✔ Fase 1 completada. Archivos en ${TEMP_DIR}/:${NC}"
+            ls -lah "${TEMP_DIR}/" 2>/dev/null
+            read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+            echo ""
+            ;;
+
+          3)
+            echo -e "\n${BLUE}═══════════════════════════════════════════════${NC}"
+            echo -e "${GREEN}  🔗 FASE 2: UNIR ARCHIVOS SQL${NC}"
+            echo -e "${BLUE}═══════════════════════════════════════════════${NC}"
+
+            if [ ! -d "${TEMP_DIR}" ]; then
+              echo -e "${RED}✘ No existe ${TEMP_DIR}/. Ejecuta la Fase 1 primero.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            sql_files=()
+            while IFS= read -r -d '' f; do
+              sql_files+=("$f")
+            done < <(find "${TEMP_DIR}" -maxdepth 1 -type f \( -iname "*.sql" -o -iname "Copia*" \) -print0 2>/dev/null | sort -zV)
+
+            if [ ${#sql_files[@]} -eq 0 ]; then
+              echo -e "${RED}✘ No se encontraron archivos SQL en ${TEMP_DIR}/${NC}"
+              echo -e "${YELLOW}Asegúrate de que los archivos descomprimidos contengan SQL.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            echo -e "${YELLOW}Archivos SQL encontrados (se unirán en orden):${NC}"
+            for i in "${!sql_files[@]}"; do
+              SIZE=$(du -h "${sql_files[$i]}" | cut -f1)
+              echo -e "  $((i+1)). $(basename "${sql_files[$i]}") (${SIZE})"
+            done
+            echo ""
+
+            read -p "¿Unir estos archivos en ${BACKUP_FILE}? (s/n): " confirmar
+            if [[ "$confirmar" != "s" && "$confirmar" != "S" && "$confirmar" != "1" && "$confirmar" != "si" && "$confirmar" != "SI" ]]; then
+              echo -e "${RED}✘ Operación cancelada.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            rm -f "$BACKUP_FILE"
+            echo "" > "$BACKUP_FILE"
+
+            for sf in "${sql_files[@]}"; do
+              echo -e "  ${GREEN}+ $(basename "$sf")${NC}"
+              cat "$sf" >> "$BACKUP_FILE"
+              echo "" >> "$BACKUP_FILE"
+            done
+
+            TOTAL_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+            echo -e "\n${GREEN}✔ Fase 2 completada.${NC}"
+            echo -e "${GREEN}✔ Archivo creado: ${BACKUP_FILE} (${TOTAL_SIZE})${NC}"
+            read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+            echo ""
+            ;;
+
+          4)
+            echo -e "\n${BLUE}═══════════════════════════════════════════════${NC}"
+            echo -e "${GREEN}  ⚙️ FASE 3: RESTAURAR BASE DE DATOS${NC}"
+            echo -e "${BLUE}═══════════════════════════════════════════════${NC}"
+
+            if [ ! -f "$BACKUP_FILE" ]; then
+              echo -e "${RED}✘ No existe ${BACKUP_FILE}. Ejecuta la Fase 2 primero.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            TOTAL_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+            echo -e "${YELLOW}Archivo a restaurar: ${BACKUP_FILE} (${TOTAL_SIZE})${NC}"
+            echo -e "${YELLOW}Base de datos destino: xui${NC}"
+            echo ""
+            read -p "¿Restaurar la base de datos ahora? (s/n): " confirmar
+            if [[ "$confirmar" != "s" && "$confirmar" != "S" && "$confirmar" != "1" && "$confirmar" != "si" && "$confirmar" != "SI" ]]; then
+              echo -e "${RED}✘ Operación cancelada.${NC}"
+              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
+              echo ""
+              continue
+            fi
+
+            echo -e "\n${YELLOW}Restaurando base de datos...${NC}"
+            mysql -u root xui < "$BACKUP_FILE"
+
+            if [ $? -eq 0 ]; then
+              echo -e "${GREEN}✅ Restauración completada exitosamente.${NC}"
+            else
+              echo -e "${RED}✘ Error al restaurar la base de datos.${NC}"
+            fi
+
             echo -e "\n${YELLOW}🔎 Mostrando los usuarios actuales...${NC}"
             /home/xui/tools user
 
@@ -262,7 +343,11 @@ while true; do
             echo ""
             ;;
 
-          3)
+          5)
+            echo -e "\n${BLUE}═══════════════════════════════════════════════${NC}"
+            echo -e "${GREEN}  🚀 EJECUCIÓN AUTOMÁTICA DE LAS 3 FASES${NC}"
+            echo -e "${BLUE}═══════════════════════════════════════════════${NC}"
+
             if [ ! -d "${RESTORE_DIR}" ]; then
               echo -e "${RED}✘ El directorio ${RESTORE_DIR}/ no existe. Créalo primero:${NC}"
               echo -e "  ${GREEN}mkdir -p ${RESTORE_DIR}${NC}"
@@ -271,38 +356,29 @@ while true; do
               continue
             fi
 
-            copias=()
-            for ext in sql zip gz bz2 xz 7z tar.gz tar.bz2 tar.xz tgz; do
-              while IFS= read -r -d '' f; do
-                copias+=("$f")
-              done < <(find "${RESTORE_DIR}" -maxdepth 1 -iname "Copia*[0-9]*.${ext}" -print0 2>/dev/null)
-            done
+            archivos=()
+            while IFS= read -r -d '' f; do
+              archivos+=("$f")
+            done < <(find "${RESTORE_DIR}" -maxdepth 1 -type f ! -path "${TEMP_DIR}/*" -print0 2>/dev/null | sort -z)
 
-            if [ ${#copias[@]} -eq 0 ]; then
-              echo -e "${RED}✘ No se encontraron archivos Copia1, Copia2, etc. en ${RESTORE_DIR}/${NC}"
-              echo -e "${YELLOW}Recuerda renombrar los archivos como: Copia1.sql, Copia2.sql, etc.${NC}"
+            if [ ${#archivos[@]} -eq 0 ]; then
+              echo -e "${RED}✘ No se encontraron archivos en ${RESTORE_DIR}/${NC}"
               read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
               echo ""
               continue
             fi
 
-            IFS=$'\n' sorted_copias=($(printf '%s\n' "${copias[@]}" | sort -V | uniq))
-            unset IFS
-
-            echo -e "\n${BLUE}Archivos encontrados (se unirán en este orden):${NC}"
-            for i in "${!sorted_copias[@]}"; do
-              echo -e "  $((i+1)). ${GREEN}$(basename "${sorted_copias[$i]}")${NC}"
+            echo -e "${YELLOW}Archivos a procesar:${NC}"
+            for i in "${!archivos[@]}"; do
+              echo -e "  $((i+1)). $(basename "${archivos[$i]}")"
             done
             echo ""
-
-            if [ ${#sorted_copias[@]} -eq 1 ]; then
-              echo -e "${YELLOW}⚠️ Solo hay 1 archivo. No es necesario unir. Usa la opción 2 para restaurarlo directamente.${NC}"
-              read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
-              echo ""
-              continue
-            fi
-
-            read -p "¿Deseas unir todos los archivos en uno solo y restaurar? (s/n): " confirmar
+            echo -e "${YELLOW}Se ejecutarán:${NC}"
+            echo -e "  Fase 1 → Descomprimir en ${TEMP_DIR}/"
+            echo -e "  Fase 2 → Unir SQL en ${BACKUP_FILE}"
+            echo -e "  Fase 3 → Restaurar en base de datos xui"
+            echo ""
+            read -p "¿Continuar con las 3 fases? (s/n): " confirmar
             if [[ "$confirmar" != "s" && "$confirmar" != "S" && "$confirmar" != "1" && "$confirmar" != "si" && "$confirmar" != "SI" ]]; then
               echo -e "${RED}✘ Operación cancelada.${NC}"
               read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
@@ -310,111 +386,82 @@ while true; do
               continue
             fi
 
-            echo -e "\n${YELLOW}🔗 Descomprimiendo archivos si es necesario...${NC}"
-            sql_files=()
+            echo -e "\n${BLUE}── FASE 1: Descomprimiendo ──${NC}"
+            rm -rf "${TEMP_DIR}"
+            mkdir -p "${TEMP_DIR}"
 
-            for archivo in "${sorted_copias[@]}"; do
+            for archivo in "${archivos[@]}"; do
               nombre_base=$(basename "$archivo")
-              echo -e "  ${YELLOW}▶ Procesando: ${nombre_base}${NC}"
+              echo -e "  ${YELLOW}▶ ${nombre_base}${NC}"
 
-              sql_file=""
               case "$nombre_base" in
                 *.tar.gz|*.tgz)
-                  echo -e "    ${BLUE}Descomprimiendo tar.gz...${NC}"
-                  tar xzf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  tar xzf "$archivo" -C "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.tar.bz2)
-                  echo -e "    ${BLUE}Descomprimiendo tar.bz2...${NC}"
-                  tar xjf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  tar xjf "$archivo" -C "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.tar.xz)
-                  echo -e "    ${BLUE}Descomprimiendo tar.xz...${NC}"
-                  tar xJf "$archivo" -C "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  tar xJf "$archivo" -C "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.zip)
-                  echo -e "    ${BLUE}Descomprimiendo zip...${NC}"
-                  unzip -o "$archivo" -d "${RESTORE_DIR}/" 2>/dev/null
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
+                  unzip -o "$archivo" -d "${TEMP_DIR}/" 2>/dev/null
                   ;;
                 *.gz)
-                  echo -e "    ${BLUE}Descomprimiendo gz...${NC}"
-                  gunzip -kf "$archivo" 2>/dev/null
-                  base_sin_ext="${nombre_base%.*}"
-                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
-                  if [ ! -f "$sql_file" ]; then
-                    sql_file=$(find "${RESTORE_DIR}" -maxdepth 1 -name "${base_sin_ext}*" -newer "$archivo" -print -quit 2>/dev/null)
-                  fi
+                  cp "$archivo" "${TEMP_DIR}/" 2>/dev/null
+                  gunzip -f "${TEMP_DIR}/${nombre_base}" 2>/dev/null
                   ;;
                 *.bz2)
-                  echo -e "    ${BLUE}Descomprimiendo bz2...${NC}"
-                  bunzip2 -kf "$archivo" 2>/dev/null
-                  base_sin_ext="${nombre_base%.*}"
-                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  cp "$archivo" "${TEMP_DIR}/" 2>/dev/null
+                  bunzip2 -f "${TEMP_DIR}/${nombre_base}" 2>/dev/null
                   ;;
                 *.xz)
-                  echo -e "    ${BLUE}Descomprimiendo xz...${NC}"
-                  unxz -kf "$archivo" 2>/dev/null
-                  base_sin_ext="${nombre_base%.*}"
-                  sql_file="${RESTORE_DIR}/${base_sin_ext}"
+                  cp "$archivo" "${TEMP_DIR}/" 2>/dev/null
+                  unxz -f "${TEMP_DIR}/${nombre_base}" 2>/dev/null
                   ;;
                 *.7z)
-                  echo -e "    ${BLUE}Descomprimiendo 7z...${NC}"
                   which 7z >/dev/null 2>&1 || apt install p7zip-full -y -qq
-                  7z x "$archivo" -o"${RESTORE_DIR}/" -aoa >/dev/null 2>&1
-                  extracted=$(find "${RESTORE_DIR}" -maxdepth 1 -name "*.sql" -newer "$archivo" -print -quit 2>/dev/null)
-                  sql_file="$extracted"
-                  ;;
-                *.sql)
-                  sql_file="$archivo"
+                  7z x "$archivo" -o"${TEMP_DIR}/" -aoa >/dev/null 2>&1
                   ;;
                 *)
-                  sql_file="$archivo"
+                  cp "$archivo" "${TEMP_DIR}/"
                   ;;
               esac
-
-              if [ -z "$sql_file" ] || [ ! -f "$sql_file" ]; then
-                echo -e "    ${RED}✘ No se encontró .sql después de descomprimir ${nombre_base}${NC}"
-                continue
-              fi
-
-              echo -e "    ${GREEN}✔ $(basename "$sql_file") listo${NC}"
-              sql_files+=("$sql_file")
             done
+            echo -e "  ${GREEN}✔ Fase 1 completada${NC}"
+
+            echo -e "\n${BLUE}── FASE 2: Uniendo SQL ──${NC}"
+            sql_files=()
+            while IFS= read -r -d '' f; do
+              sql_files+=("$f")
+            done < <(find "${TEMP_DIR}" -maxdepth 1 -type f \( -iname "*.sql" -o -iname "Copia*" \) -print0 2>/dev/null | sort -zV)
 
             if [ ${#sql_files[@]} -eq 0 ]; then
-              echo -e "\n${RED}✘ No se pudo obtener ningún archivo SQL. Cancelando.${NC}"
+              echo -e "  ${RED}✘ No se encontraron archivos SQL en ${TEMP_DIR}/${NC}"
+              echo -e "  ${YELLOW}Contenido de ${TEMP_DIR}/:${NC}"
+              ls -la "${TEMP_DIR}/" 2>/dev/null
               read -n1 -r -p "Presiona cualquier tecla para volver al submenú..."
               echo ""
               continue
             fi
 
-            MERGED_FILE="${RESTORE_DIR}/copia_unificada.sql"
-            echo -e "\n${YELLOW}🔗 Uniendo ${#sql_files[@]} archivos en: copia_unificada.sql${NC}"
-
-            echo "" > "$MERGED_FILE"
+            rm -f "$BACKUP_FILE"
+            echo "" > "$BACKUP_FILE"
             for sf in "${sql_files[@]}"; do
               echo -e "  ${GREEN}+ $(basename "$sf")${NC}"
-              cat "$sf" >> "$MERGED_FILE"
-              echo "" >> "$MERGED_FILE"
+              cat "$sf" >> "$BACKUP_FILE"
+              echo "" >> "$BACKUP_FILE"
             done
+            TOTAL_SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
+            echo -e "  ${GREEN}✔ Fase 2 completada: ${BACKUP_FILE} (${TOTAL_SIZE})${NC}"
 
-            SIZE=$(du -h "$MERGED_FILE" | cut -f1)
-            echo -e "\n${GREEN}✔ Archivo unificado creado: copia_unificada.sql (${SIZE})${NC}"
-
-            echo -e "\n${YELLOW}Restaurando copia_unificada.sql en la base de datos xui...${NC}"
-            mysql -u root xui < "$MERGED_FILE"
+            echo -e "\n${BLUE}── FASE 3: Restaurando base de datos ──${NC}"
+            mysql -u root xui < "$BACKUP_FILE"
 
             if [ $? -eq 0 ]; then
-              echo -e "${GREEN}✅ Restauración completada exitosamente.${NC}"
+              echo -e "  ${GREEN}✅ Restauración completada exitosamente.${NC}"
             else
-              echo -e "${RED}✘ Error al restaurar copia_unificada.sql${NC}"
+              echo -e "  ${RED}✘ Error al restaurar la base de datos.${NC}"
             fi
 
             echo -e "\n${YELLOW}🔎 Mostrando los usuarios actuales...${NC}"
